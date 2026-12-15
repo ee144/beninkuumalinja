@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Joulu</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; color: #fff; font-family: system-ui, sans-serif; }
+  body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; }
+
+  .stage { position: relative; width: 100%; max-width: 100vw; aspect-ratio: 1 / 1; background: #000; }
+  .stage img, .stage video {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+  }
+  .stage video { opacity: 0; pointer-events: none; }
+  .stage video.on { opacity: 1; }
+
+  form { width: 100%; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  #start {
+    position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%;
+    border-radius: 0; border: 0; background: rgba(0,0,0,.45); color: #fff;
+    font-size: 22px; letter-spacing: .02em;
+  }
+  #start[hidden] { display: none; }
+  input, button {
+    font: inherit; font-size: 16px; /* 16px prevents iOS zoom on focus */
+    padding: 14px; border-radius: 10px; border: 1px solid #555; width: 100%;
+  }
+  input { background: #111; color: #fff; }
+  button { background: #fff; color: #000; border: 0; font-weight: 600; }
+  button:disabled { opacity: .5; }
+
+  #hints[hidden] { display: none; }
+  #hints { width: 100%; padding: 0 16px 32px; }
+  #hints h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: #aaa; margin: 8px 0; }
+  #hints ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  #hints li { background: #1a1a1a; border-radius: 10px; padding: 12px 14px; line-height: 1.4; }
+  #hints li.new { animation: flash 1.5s ease-out; }
+  @keyframes flash { from { background: #3a5a2a; } to { background: #1a1a1a; } }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <img id="static" src="static.jpg" alt="">
+  <video id="ben" src="ben.mp4" playsinline webkit-playsinline preload="auto"></video>
+  <video id="yes" src="yes.mp4" playsinline webkit-playsinline preload="auto"></video>
+  <video id="no"  src="no.mp4"  playsinline webkit-playsinline preload="auto"></video>
+  <button id="start" type="button" disabled>Loading…</button>
+</div>
+
+<form id="form" autocomplete="off">
+  <input id="pw" type="text" placeholder="Salasana" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+  <button id="go" type="submit" disabled>Kysy Beniltä onko salasana oikein</button>
+</form>
+
+<section id="hints" hidden>
+  <h2>Vihjeet</h2>
+  <ol id="hintList"></ol>
+</section>
+
+<script src="passwords.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const videos = { ben: $('ben'), yes: $('yes'), no: $('no') };
+  const start = $('start');
+  const form = $('form'), pw = $('pw'), go = $('go');
+
+  function ready(v) {
+    return new Promise(res => {
+      if (v.readyState >= 4) return res();
+      v.addEventListener('canplaythrough', res, { once: true });
+      v.addEventListener('error', res, { once: true });
+      v.load();
+    });
+  }
+
+  function stopAll() {
+    for (const v of Object.values(videos)) {
+      v.pause();
+      v.classList.remove('on');
+    }
+  }
+
+  async function play(name) {
+    stopAll();
+    const v = videos[name];
+    v.currentTime = 0;
+    v.muted = false;
+    try {
+      await v.play();
+    } catch (e) {
+      // Autoplay with sound blocked (no user gesture yet): fall back to muted.
+      v.muted = true;
+      try { await v.play(); } catch (_) { return; }
+    }
+    v.classList.add('on');
+  }
+
+  for (const v of Object.values(videos)) {
+    // When a clip finishes, reveal the static image again.
+    v.addEventListener('ended', () => v.classList.remove('on'));
+  }
+
+  // Wait for page + all video files, then start ben.mp4 immediately.
+  Promise.all([
+    new Promise(res => document.readyState === 'complete' ? res() : addEventListener('load', res, { once: true })),
+    ...Object.values(videos).map(ready),
+  ]).then(() => {
+    start.textContent = 'Soita Benille';
+    start.disabled = false;
+  });
+
+  // Tap = user gesture, so ben.mp4 may play with sound.
+  start.addEventListener('click', () => {
+    start.hidden = true;
+    go.disabled = false;
+    play('ben');
+  });
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const entered = norm(pw.value);
+    const idx = STAGES.findIndex(s => norm(s.password) === entered);
+    // Correct = the next expected password, or one already solved (replay, no new hint).
+    const ok = idx !== -1 && idx <= solved;
+    if (ok && idx === solved) {
+      solved++;
+      localStorage.setItem(SAVE_KEY, solved);
+      addHint(STAGES[idx].hint, true);
+    }
+    if (ok) pw.value = '';
+    play(ok ? 'yes' : 'no');
+    pw.blur();
+  });
+
+  // --- Hints / progress ---
+  const SAVE_KEY = 'joulu-solved';
+  const norm = s => s.trim().toLowerCase();
+  const hintList = $('hintList');
+  let solved = Math.min(parseInt(localStorage.getItem(SAVE_KEY), 10) || 0, STAGES.length);
+
+  function addHint(text, isNew) {
+    const li = document.createElement('li');
+    li.textContent = text;
+    if (isNew) li.className = 'new';
+    hintList.appendChild(li);
+    $('hints').hidden = false;
+    if (isNew) li.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  for (let i = 0; i < solved; i++) addHint(STAGES[i].hint, false);
+</script>
+</body>
+</html>
