@@ -6,9 +6,9 @@
 // No hint is shown when the site is opened; the first password reveals the first hint.
 const STAGES = [
   { password: "benyes", hint: "Vinkki 1: tyyny" },
-  { password: "nappula", hint: "Vinkki 2: lintu" },
-  { password: "kirppukoira", hint: "Vinkki 3: lautapelit" },
-  { password: "monkeymoment", hint: "Vinkki 4: kasvi" },
+  { password: "nappula", hint: "Vinkki 2: lautapelit" },
+  { password: "kirppukoira", hint: "Vinkki 3: lintu" },
+  { password: "monkey", hint: "Vinkki 4: kasvi" },
   { password: "heyyall", hint: "Vinkki 5: teekaappi" },
-  { password: "ribblypibbly", hint: "Vinkki 6: farkut" },
+  { password: "shart", hint: "Vinkki 6: farkut" },
 ];
